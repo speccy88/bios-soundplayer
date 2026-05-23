@@ -1,0 +1,325 @@
+#!/usr/bin/env python3
+"""Play RTTTL melodies through BIOS-style Linux beep hardware."""
+
+from __future__ import annotations
+
+import argparse
+import fcntl
+import math
+import re
+import struct
+import sys
+import time
+from dataclasses import dataclass
+
+
+KDMKTONE = 0x4B30
+PIT_HZ = 1_193_180
+
+EV_SYN = 0x00
+EV_SND = 0x12
+SYN_REPORT = 0x00
+SND_TONE = 0x02
+
+HDA_IOCTL_VERB_WRITE = 0xC0084811
+HDA_SET_BEEP_CONTROL = 0x70A
+HDA_SET_AMP_GAIN_MUTE = 0x300
+HDA_SET_PIN_WIDGET_CONTROL = 0x707
+HDA_SET_EAPD_BTLENABLE = 0x70C
+HDA_DEFAULT_BEEP_NODE = 0x13
+HDA_SPEAKER_OUTPUT_NODE = 0x17
+HDA_INTERNAL_SPEAKER_PIN = 0x1F
+HDA_PIN_OUT = 0x40
+HDA_EAPD = 0x02
+
+NOTE_RE = re.compile(r"(?P<duration>\d*)(?P<note>[a-gpA-GP])(?P<accidental>[#_]?)(?P<dot>\.?)(?P<octave>\d*)$")
+SEMITONES = {
+    "c_": -10,
+    "c": -9,
+    "c#": -8,
+    "d_": -8,
+    "d": -7,
+    "d#": -6,
+    "e_": -6,
+    "e": -5,
+    "f_": -5,
+    "f": -4,
+    "f#": -3,
+    "g_": -3,
+    "g": -2,
+    "g#": -1,
+    "a_": -1,
+    "a": 0,
+    "a#": 1,
+    "b_": 1,
+    "b": 2,
+}
+
+
+@dataclass(frozen=True)
+class Tone:
+    token: str
+    frequency: int
+    duration_ms: int
+
+
+def parse_defaults(defaults: str) -> tuple[int, int, int]:
+    duration = 4
+    octave = 6
+    bpm = 63
+
+    for item in defaults.split(","):
+        if not item.strip():
+            continue
+        key, sep, value = item.strip().partition("=")
+        if sep != "=":
+            raise ValueError(f"bad default field: {item!r}")
+        try:
+            number = int(value)
+        except ValueError as exc:
+            raise ValueError(f"bad numeric value in default field: {item!r}") from exc
+
+        key = key.strip().lower()
+        if key == "d":
+            duration = number
+        elif key == "o":
+            octave = number
+        elif key == "b":
+            bpm = number
+        else:
+            raise ValueError(f"unknown default key: {key!r}")
+
+    if duration <= 0 or octave < 0 or bpm <= 0:
+        raise ValueError("RTTTL defaults must use positive duration/BPM and non-negative octave")
+
+    return duration, octave, bpm
+
+
+def note_frequency(note: str, octave: int) -> int:
+    if note == "p":
+        return 0
+    if note not in SEMITONES:
+        raise ValueError(f"unknown note: {note}")
+    semitone = SEMITONES[note] + ((octave - 4) * 12)
+    return round(440 * math.pow(2, semitone / 12))
+
+
+def parse_rtttl(rtttl: str) -> tuple[str, list[Tone]]:
+    parts = rtttl.strip().split(":", 2)
+    if len(parts) != 3:
+        raise ValueError("RTTTL must look like name:d=4,o=5,b=120:c,e,g")
+
+    name, defaults, melody = parts
+    default_duration, default_octave, bpm = parse_defaults(defaults)
+    whole_note_ms = (60_000 / bpm) * 4
+    tones: list[Tone] = []
+
+    for raw_token in melody.split(","):
+        token = raw_token.strip()
+        if not token:
+            continue
+
+        match = NOTE_RE.match(token)
+        if not match:
+            raise ValueError(f"bad note token: {token!r}")
+
+        duration_divisor = int(match.group("duration") or default_duration)
+        note_name = match.group("note").lower() + match.group("accidental")
+        octave = int(match.group("octave") or default_octave)
+
+        if duration_divisor <= 0:
+            raise ValueError(f"duration must be positive in token: {token!r}")
+        if note_name.startswith("p") and match.group("accidental"):
+            raise ValueError(f"pause cannot have an accidental in token: {token!r}")
+
+        duration_ms = whole_note_ms / duration_divisor
+        if match.group("dot"):
+            duration_ms *= 1.5
+
+        tones.append(Tone(token=token, frequency=note_frequency(note_name, octave), duration_ms=round(duration_ms)))
+
+    if not tones:
+        raise ValueError("RTTTL melody has no notes")
+
+    return name, tones
+
+
+def sounded_duration(duration_ms: int, gap_ratio: float) -> tuple[int, int]:
+    sounding_ms = max(1, round(duration_ms * gap_ratio))
+    return sounding_ms, max(0, duration_ms - sounding_ms)
+
+
+def play_console_tone(fd: int, frequency: int, duration_ms: int, gap_ratio: float) -> None:
+    sounding_ms, gap_ms = sounded_duration(duration_ms, gap_ratio)
+    if frequency <= 0:
+        time.sleep(duration_ms / 1000)
+        return
+
+    divisor = max(1, round(PIT_HZ / frequency))
+    fcntl.ioctl(fd, KDMKTONE, (sounding_ms << 16) | divisor)
+    time.sleep(sounding_ms / 1000)
+    if gap_ms:
+        time.sleep(gap_ms / 1000)
+
+
+def play_console(tones: list[Tone], device: str, gap_ratio: float) -> None:
+    with open(device, "wb", buffering=0) as console:
+        for tone in tones:
+            play_console_tone(console.fileno(), tone.frequency, tone.duration_ms, gap_ratio)
+
+
+def input_event(event_type: int, code: int, value: int) -> bytes:
+    return struct.pack("llHHi", 0, 0, event_type, code, value)
+
+
+def evdev_write(device, event_type: int, code: int, value: int) -> None:
+    device.write(input_event(event_type, code, value))
+    device.write(input_event(EV_SYN, SYN_REPORT, 0))
+
+
+def play_evdev_tone(device, frequency: int, duration_ms: int, gap_ratio: float) -> None:
+    sounding_ms, gap_ms = sounded_duration(duration_ms, gap_ratio)
+    if frequency <= 0:
+        time.sleep(duration_ms / 1000)
+        return
+
+    evdev_write(device, EV_SND, SND_TONE, frequency)
+    time.sleep(sounding_ms / 1000)
+    evdev_write(device, EV_SND, SND_TONE, 0)
+    if gap_ms:
+        time.sleep(gap_ms / 1000)
+
+
+def play_evdev(tones: list[Tone], device_path: str, gap_ratio: float) -> None:
+    with open(device_path, "wb", buffering=0) as event_device:
+        try:
+            for tone in tones:
+                play_evdev_tone(event_device, tone.frequency, tone.duration_ms, gap_ratio)
+        finally:
+            evdev_write(event_device, EV_SND, SND_TONE, 0)
+
+
+def hda_verb(nid: int, verb: int, param: int) -> int:
+    return (nid << 24) | (verb << 8) | param
+
+
+def hda_write_verb(fd: int, nid: int, verb: int, param: int) -> None:
+    request = struct.pack("II", hda_verb(nid, verb, param), 0)
+    fcntl.ioctl(fd, HDA_IOCTL_VERB_WRITE, request)
+
+
+def hda_beep_param(frequency: int) -> int:
+    if frequency <= 0:
+        return 0
+    return min(255, max(1, round(48_000 / frequency)))
+
+
+def hda_init_internal_speaker(fd: int) -> None:
+    hda_write_verb(fd, HDA_SPEAKER_OUTPUT_NODE, HDA_SET_AMP_GAIN_MUTE, 0xA04A)
+    hda_write_verb(fd, HDA_SPEAKER_OUTPUT_NODE, HDA_SET_AMP_GAIN_MUTE, 0x904A)
+    hda_write_verb(fd, HDA_INTERNAL_SPEAKER_PIN, HDA_SET_PIN_WIDGET_CONTROL, HDA_PIN_OUT)
+    hda_write_verb(fd, HDA_INTERNAL_SPEAKER_PIN, HDA_SET_EAPD_BTLENABLE, HDA_EAPD)
+
+
+def play_hda_tone(fd: int, node: int, frequency: int, duration_ms: int, gap_ratio: float) -> None:
+    sounding_ms, gap_ms = sounded_duration(duration_ms, gap_ratio)
+    if frequency <= 0:
+        time.sleep(duration_ms / 1000)
+        return
+
+    hda_write_verb(fd, node, HDA_SET_BEEP_CONTROL, hda_beep_param(frequency))
+    time.sleep(sounding_ms / 1000)
+    hda_write_verb(fd, node, HDA_SET_BEEP_CONTROL, 0)
+    if gap_ms:
+        time.sleep(gap_ms / 1000)
+
+
+def play_hda_beep(tones: list[Tone], device: str, node: int, gap_ratio: float) -> None:
+    with open(device, "rb", buffering=0) as hwdep:
+        fd = hwdep.fileno()
+        try:
+            hda_init_internal_speaker(fd)
+            for tone in tones:
+                play_hda_tone(fd, node, tone.frequency, tone.duration_ms, gap_ratio)
+        finally:
+            hda_write_verb(fd, node, HDA_SET_BEEP_CONTROL, 0)
+
+
+def read_rtttl(args: argparse.Namespace) -> str:
+    if args.file:
+        with open(args.file, "r", encoding="utf-8") as handle:
+            return handle.read().strip()
+    if args.rtttl:
+        return args.rtttl
+    if not sys.stdin.isatty():
+        return sys.stdin.read().strip()
+    raise ValueError("provide an RTTTL string, --file, or pipe RTTTL on stdin")
+
+
+def default_device(backend: str) -> str:
+    if backend == "hda-beep":
+        return "/dev/snd/hwC0D0"
+    if backend == "evdev":
+        return "/dev/input/by-path/platform-pcspkr-event-spkr"
+    return "/dev/console"
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description="Play RTTTL melodies through BIOS-style Linux beep hardware.")
+    parser.add_argument("rtttl", nargs="?", help="RTTTL string, for example 'nokia:d=4,o=5,b=180:e6,d6,8f#,8g#'")
+    parser.add_argument("-f", "--file", help="read RTTTL from a text file")
+    parser.add_argument(
+        "-b",
+        "--backend",
+        choices=("hda-beep", "console", "evdev"),
+        default="hda-beep",
+        help="speaker backend, default: hda-beep",
+    )
+    parser.add_argument("-d", "--device", help="device path; defaults depend on backend")
+    parser.add_argument("--hda-node", type=lambda value: int(value, 0), default=HDA_DEFAULT_BEEP_NODE, help="HDA beep node, default: 0x13")
+    parser.add_argument("--dry-run", action="store_true", help="parse and print tones without playing")
+    parser.add_argument("--gap-ratio", type=float, default=0.9, help="fraction of each note spent sounding, default: 0.9")
+    return parser
+
+
+def main() -> int:
+    parser = build_parser()
+    args = parser.parse_args()
+
+    if not 0 < args.gap_ratio <= 1:
+        parser.error("--gap-ratio must be greater than 0 and no more than 1")
+
+    try:
+        rtttl = read_rtttl(args)
+        name, tones = parse_rtttl(rtttl)
+    except (OSError, ValueError) as exc:
+        print(f"bios-soundplayer: {exc}", file=sys.stderr)
+        return 2
+
+    print(f"{name}: {len(tones)} tones")
+    for tone in tones:
+        print(f"{tone.token:8} {tone.frequency:5} Hz {tone.duration_ms:5} ms")
+
+    if args.dry_run:
+        return 0
+
+    device = args.device or default_device(args.backend)
+    try:
+        if args.backend == "hda-beep":
+            play_hda_beep(tones, device, args.hda_node, args.gap_ratio)
+        elif args.backend == "evdev":
+            play_evdev(tones, device, args.gap_ratio)
+        else:
+            play_console(tones, device, args.gap_ratio)
+    except PermissionError:
+        print(f"bios-soundplayer: permission denied opening {device}; try running with sudo", file=sys.stderr)
+        return 1
+    except OSError as exc:
+        print(f"bios-soundplayer: could not play through {device}: {exc}", file=sys.stderr)
+        return 1
+
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
