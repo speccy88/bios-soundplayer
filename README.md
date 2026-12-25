@@ -1,12 +1,57 @@
 # bios-soundplayer
 
-`bios-soundplayer` plays RTTTL melodies through BIOS-style Linux beep hardware.
+[**Open the browser player**](https://speccy88.github.io/bios-soundplayer/) · [Linux setup](#linux-usage) · [Terminal controls](#terminal-player)
 
-It was built for machines where startup/BIOS beeps are audible but normal
-desktop audio is not the target output. On the HP EliteDesk 800 G5, the working
-path is the Conexant HDA codec beep generator.
+BIOS Soundplayer plays RTTTL tunes on Linux through BIOS-style beep hardware
+and in the browser through Web Audio. Both versions use the same bundled library.
 
-## Usage
+## Browser player
+
+[![Desktop browser player with pitch chart, playback position and library](docs/screenshots/browser-desktop.png)](https://speccy88.github.io/bios-soundplayer/)
+
+The [GitHub Pages player](https://speccy88.github.io/bios-soundplayer/) uses
+xterm.js to draw the terminal and Web Audio to generate square waves through
+your browser's audio output. It runs without a Python installation, shell access
+or elevated permissions. Playback starts with a tap, click or key press.
+
+1. Search by title, group or filename. Use multiple words to narrow the results.
+2. Select a row to preview its pitch pattern. Press **Enter** or tap the selected row to play.
+3. Use **Space** to pause or resume and **S** to stop. Drag the time bar to seek.
+4. Adjust **Drive** to change how much of each note sounds and **Volume** to change loudness.
+5. Choose **Open files** to try your own `.rtttl`, `.txt`, `.bas` or ZIP files. They stay on your device. Use the reload button beside search to restore the bundled library.
+
+### Phone layout
+
+<img src="docs/screenshots/browser-mobile.png" alt="Mobile browser player with touch controls, search and a compact playlist" width="320">
+
+Swipe the list to browse. Tap the keyboard icon for shortcuts. **R** plays a
+random result, **O** opens local files, and **?** shows the controls.
+The desktop and phone screenshots show the same sample library.
+
+### Run the browser version locally
+
+From the repository root, serve the files over HTTP so the browser can load
+the JavaScript modules, archive and library worker.
+
+```sh
+python3 -m http.server 8000 --bind 127.0.0.1
+```
+
+Open [http://127.0.0.1:8000/docs/](http://127.0.0.1:8000/docs/).
+The browser source lives in [docs](docs/). The [gh-pages branch](https://github.com/speccy88/bios-soundplayer/tree/gh-pages)
+publishes those files and `RTTTL.zip` at the site root. The runtime
+[dependencies and licenses](docs/vendor/README.md) are included in the repository.
+
+Run the browser module tests with Node.js 20 or newer.
+
+```sh
+node --test tests/*.test.mjs
+```
+
+## Linux usage
+
+The Linux player targets machines with audible startup beeps. On the HP
+EliteDesk 800 G5, the working path is the Conexant HDA codec beep generator.
 
 ```sh
 sudo ./bios-soundplayer 'nokia:d=4,o=5,b=180:e6,d6,8f#,8g#,c#6,b,8d,8e,b,a'

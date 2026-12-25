@@ -1,0 +1,139 @@
+@font-face {font-family: JB; src:url(vendor/mono-400.woff2) format("woff2"); font-weight:400; font-display:swap}
+@font-face {font-family: JB; src:url(vendor/mono-700.woff2) format("woff2"); font-weight:700; font-display:swap}
+:root { color-scheme:dark; --mint:#62ead0; --muted:#9bb0cb; --rule:#283e59; --deck:#0f1c2f; --base:#0c1726;
+  font:14px JB,monospace; color:#edf5ff; background:#080f19; }
+* {box-sizing:border-box}
+[hidden] {display:none!important}
+body {margin:0; background:radial-gradient(ellipse at 45% 0%, #12253a 0, transparent 75%); min-height:100vh; min-height:100dvh}
+main {max-width:1240px; height:min(100dvh,1050px); min-height:590px; margin:auto; display:flex; flex-direction:column;
+  padding:10px 32px max(28px,env(safe-area-inset-bottom))}
+header, .tools, .transport, .buttons, .library, .status, .levels, label, .search, form {display:flex; align-items:center}
+header {height:74px; gap:14px; flex-shrink:0}
+h1,h2 {font-size:20px; margin:0; letter-spacing:-.05em}
+.type {color:var(--muted); padding-left:16px; font-size:13px; border-left:1px solid #42516a}
+.tools {margin-left:auto; gap:8px}
+button, a {border:1px solid transparent; color:inherit; background:none; text-decoration:none; cursor:pointer;
+  display:inline-flex; justify-content:center; align-items:center; font:inherit; padding:0 11px; gap:9px;
+  border-radius:6px; min-height:39px; touch-action:manipulation}
+button:disabled {opacity:.48; cursor:default}
+.tools>* {font-size:13px; color:#b8cbe1}
+button:hover:not(:disabled),a:hover {background:#263d55;color:white}
+:focus-visible {outline:2px solid var(--mint); outline-offset:2px}
+button:active:not(:disabled) {transform:translateY(1px)}
+svg {width:19px; height:19px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; flex-shrink:0}
+.reverse {transform:scaleX(-1)}
+.shell {flex:1; min-height:0; display:flex; flex-direction:column; border-radius:12px; overflow:hidden;
+  background:var(--base); border:1px solid #314762; box-shadow:0 16px 54px #03060b61}
+#display {position:relative; background:var(--deck); height:clamp(162px,23dvh,216px); flex:none;
+  overflow:hidden; user-select:none; touch-action:none}
+.xterm {pointer-events:none; margin:auto}
+.xterm-viewport {overflow:hidden!important}
+#display .xterm {top:50%; transform:translateY(-50%)}
+.transport {border-block:1px solid var(--rule); background:#15253a; padding:13px 22px; justify-content:space-between; gap:24px}
+.buttons {gap:7px}
+.buttons button, #open, #reset {background:#213550; border-color:#2d4563; color:#e4efff}
+.buttons button:hover:not(:disabled), #open:hover, #reset:hover {background:#304966}
+.buttons button {min-width:44px; height:42px}
+#play {background:var(--mint); color:#071b21; font-weight:700; width:115px; border:none}
+#play:hover:not(:disabled) {background:#83f6df}
+#play.paused {background:#ffce7a}
+#random {background:transparent; color:#abc6e7; border-color:transparent}
+.levels {gap:clamp(15px,3vw,42px)}
+label {gap:10px; color:#b6c9de; font-size:13px}
+output {color:#e7efff; min-width:4ch; text-align:right}
+input {font:inherit; min-width:0; color:inherit}
+input[type=range] {margin:0; appearance:none; cursor:pointer; background:transparent; height:32px;
+  width:clamp(65px,9vw,130px); --fill:var(--mint); --track:linear-gradient(to right,var(--fill) var(--value),#354c66 var(--value))}
+#volume {--fill:#8ab9ff}
+input[type=range]::-webkit-slider-runnable-track {height:5px; border-radius:4px; background:var(--track)}
+input[type=range]::-moz-range-track {height:5px; border-radius:4px; background:var(--track)}
+input[type=range]::-webkit-slider-thumb {appearance:none; width:13px; height:13px; border-radius:50%; margin-top:-4px; background:var(--fill)}
+input[type=range]::-moz-range-thumb {width:13px; height:13px; border-radius:50%; border:0; background:var(--fill)}
+.library {padding:17px 22px; gap:12px}
+.count {font-weight:bold; padding-right:10px; white-space:nowrap}
+#count {font-weight:400; color:var(--mint); margin-left:6px}
+.search {flex:1; min-width:0; padding:0 11px; gap:10px; height:39px; background:#142337;
+  border:1px solid #2a405b; color:var(--muted); border-radius:6px}
+.search:focus-within {border-color:var(--mint)}
+.search input {height:100%; width:100%; outline:none; color:#edf5ff; background:none; border:none}
+.search input::placeholder {color:#97adc8}
+kbd {font:12px JB,monospace; border:1px solid #38516d; border-radius:4px; padding:1px 6px}
+#list {flex:1; min-height:0; overflow:hidden; position:relative; cursor:pointer; touch-action:none; user-select:none}
+#list:focus-visible {outline-offset:-2px; outline-color:#3b7382}
+#terminal {position:absolute; inset:0 9px 0 0; overflow:hidden}
+#scroll {position:absolute; right:0; top:0; bottom:0; width:9px; background:#15263a; cursor:default}
+#scroll div {position:absolute; width:100%; border-radius:4px; background:#466180}
+#scroll:hover div {background:var(--mint)}
+.status {justify-content:space-between; background:#182a40; padding:11px 20px; color:#acc2df; border-top:1px solid var(--rule); font-size:12px; gap:12px}
+#instructions {overflow:hidden; white-space:nowrap}
+#instructions b {color:var(--mint)}
+#audio {white-space:nowrap; display:flex; align-items:center; gap:9px}
+#audio::before {content:''; display:block; width:7px; height:7px; border-radius:50%; background:var(--mint)}
+#message {position:fixed; left:50%; bottom:60px; transform:translateX(-50%); z-index:9;
+  background:#243953; color:white; border-radius:6px; padding:12px 18px; max-width:95vw; width:max-content; box-shadow:0 5px 25px #0006}
+.sr {position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%)}
+dialog {max-width:min(94vw,510px); border-radius:10px; border:1px solid #3a516c; background:#112035; color:#e8f1fc; padding:20px 24px}
+dialog::backdrop {background:#030913ba}
+form {justify-content:space-between}
+form button {font-size:22px}
+dl {display:grid; grid-template-columns:auto 1fr; gap:8px 25px; border-block:1px solid var(--rule); padding:18px 0}
+dt {color:var(--mint)}
+dd {margin:0}
+p {color:#b4c9dc; line-height:1.55; font-size:13px}
+:fullscreen main {max-width:none; height:100dvh; padding:0}
+:fullscreen header {height:54px; padding:0 14px}
+:fullscreen .shell {border-radius:0}
+@media(max-width:920px) {
+  main {padding:0 16px 15px}
+  header {height:64px}
+  .transport, .library {padding:12px 14px; gap:10px}
+  .levels {gap:15px}
+  label {gap:6px; font-size:12px}
+  .buttons {gap:5px}
+  #play {width:100px}
+  #open span {display:none}
+}
+@media(max-width:750px) {
+  main {padding:0; min-height:540px}
+  .shell {border:none; border-radius:0}
+  header {padding:0 12px; height:54px; gap:8px}
+  header img {width:27px}
+  h1 {font-size:17px}
+  .type,.tools span,kbd {display:none}
+  .tools {gap:0}
+  .tools>* {padding:0 9px}
+  .transport {flex-direction:column; padding:10px 14px 3px; gap:5px}
+  .buttons {width:100%; justify-content:space-between; gap:8px}
+  .buttons button {flex:1; padding:0 6px; height:43px; min-width:35px}
+  #play {flex:2.1; min-width:96px; gap:5px}
+  .levels {width:100%; justify-content:space-between; gap:18px}
+  .levels label {flex:1; min-width:0}
+  input[type=range] {width:100%; flex:1}
+  .library {padding:10px; gap:7px}
+  .count {font-size:12px; padding:0 4px}
+  #count {display:block; margin:0}
+  .search {padding:0 8px; gap:4px}
+  .search input {font-size:16px}
+  .status {font-size:11px; padding:10px 12px max(10px,env(safe-area-inset-bottom))}
+  #display {height:clamp(148px,23dvh,198px)}
+  #scroll {width:7px}
+  #terminal {right:7px}
+  dialog {font-size:12px; padding:14px}
+  dl {gap:7px 12px}
+}
+@media(max-height:560px) and (orientation:landscape) {
+  main {min-height:340px; padding:0}
+  .shell {border-radius:0}
+  header {height:40px; padding:0 12px}
+  h1 {font-size:15px}
+  header img {width:23px}
+  #display {height:75px}
+  .transport,.library {padding:4px 10px; flex-direction:row; gap:8px}
+  .buttons {width:auto}
+  .buttons button,#open,#reset,.search {height:34px; min-height:34px}
+  #play {min-width:95px}
+  .levels {width:44%}
+  .levels label {gap:4px}
+  .levels output {display:none}
+  .status {display:none}
+}
