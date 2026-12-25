@@ -45,14 +45,15 @@ export function parseTune(text, source = '') {
     const divisor = Number(duration || d);
     const octave = Number(register || o);
     const note = name.toLowerCase() + accidental;
-    if (!divisor || octave > 10 || (note !== 'p' && !(note in semitones))) return null;
+    if (!Number.isSafeInteger(divisor) || !divisor || octave > 10 || (note !== 'p' && !(note in semitones))) return null;
     const frequency = note === 'p' ? 0 : round(440 * 2 ** ((semitones[note] + 12 * (octave - 4)) / 12));
     const ms = round(240000 / bpm / divisor * (dotted ? 1.5 : 1));
     durationMs += ms;
-    if (ms < 1 || durationMs > 3600000) return null;
+    if (durationMs > 3600000) return null;
     tones.push({token, frequency, durationMs: ms});
   }
-  if (!tones.length) return null;
+  // Keep sub-millisecond tokens for indexing, but require some playable time.
+  if (!durationMs) return null;
 
   source = cleanLabel(source).replaceAll('\\', '/');
   const path = source.split('/').filter(Boolean);
@@ -100,7 +101,7 @@ export class Beeper {
     gain.setValueAtTime(0, start);
     for (let i = first; i < starts.length; ++i) {
       const tone = tune.tones[i];
-      if (!tone.frequency) continue;
+      if (!tone.frequency || !tone.durationMs) continue;
       const at = Math.max(starts[i], session.begin);
       const off = starts[i] + Math.max(1, round(tone.durationMs * this.drive / 100)) / 1000;
       if (off <= at) continue; // A seek may land in the silent part of a note.
@@ -149,8 +150,8 @@ export class Beeper {
       });
       session.index = Math.max(0, session.starts.findLastIndex(time => time <= session.begin));
       for (let i = session.index; i < tune.tones.length; ++i) {
-        const frequency = tune.tones[i].frequency;
-        if (frequency) oscillator.frequency.setValueAtTime(frequency, Math.max(session.begin, session.starts[i]));
+        const {frequency, durationMs} = tune.tones[i];
+        if (frequency && durationMs) oscillator.frequency.setValueAtTime(frequency, Math.max(session.begin, session.starts[i]));
       }
       this.scheduleEnvelope(session, session.index);
       oscillator.onended = () => {
