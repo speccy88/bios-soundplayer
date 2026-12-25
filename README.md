@@ -59,45 +59,61 @@ This is not a desktop audio player. It talks to low-level Linux beep interfaces:
 
 Most machines require root access for these devices.
 
-## Textual RTTTL Deck
+## Terminal player
 
-This repo includes a Winamp-inspired terminal music player for large RTTTL
-collections:
-
-![bios-soundplayer Textual deck](docs/screenshots/bios-soundplayer-tui.svg)
+Run the Textual player to browse the bundled RTTTL library. You can search
+and preview tunes without opening a sound device.
 
 ```sh
 ./bios-soundplayer-tui
 ```
 
-The launcher auto-runs itself through `uv` with Textual if Textual is not
-installed in the current Python. It uses `/tmp/bios-soundplayer-uv-cache` as the
-uv cache so it also works under `sudo` on systems where root cannot write the
-user's uv cache.
+![Terminal player showing the active note, progress, and playlist pitch charts](docs/screenshots/bios-soundplayer-tui.svg)
 
-The bundled `RTTTL.zip` library is part of the source tree. The TUI finds it
-automatically when run from the repo, from the current directory, or from the
-installed share directory. It supports keyboard search, playlist navigation,
-play/pause/stop, previous/next, live note display, progress, and a drive control
-that changes the beep duty cycle.
+*The 96×28 capture uses a sample library and simulated HDA output.*
 
-Keyboard controls:
+Use the arrow keys to preview a tune's title, source, tempo, duration, and
+pitch pattern. The chart shows relative pitch from left to right in note
+order. Each column represents the highest pitch in that group of notes.
+At 96 columns or wider, the playlist also shows a small chart for each tune.
+Smaller terminals hide optional columns and switch to compact controls.
 
-- `Enter`: play highlighted tune.
-- `Space`: pause/resume.
-- `S`: stop.
-- `N` / `P`: next / previous.
-- `/`: focus search.
-- `+` / `-`: increase/decrease drive.
-- `F12`: save `docs/screenshots/bios-soundplayer-tui.svg`.
+Press **Enter** to play. With `hda-beep`, the amber marker follows the current
+note and the display shows its name and frequency. The progress bar advances
+at note boundaries. While a tune plays, you can browse or filter the list
+without changing the playback display. The **▶** marker identifies the
+playing tune when it appears in the results.
 
-Generate the README screenshot without entering playback:
+| Key | Action |
+| --- | --- |
+| ↑ / ↓, Page Up / Page Down | Browse tunes one row or one page at a time |
+| Home / End | Jump to the first or last result |
+| Enter | Play the highlighted tune, including from search |
+| Space | Start playback or pause and resume HDA playback |
+| S | Stop HDA playback |
+| N / P | Play the next or previous tune in the filtered list |
+| / | Search titles, groups, and filenames using one or more words |
+| Esc | Return to the playlist and keep the filter |
+| + / − | Adjust the beep duty cycle in five percentage point steps |
+| F12 | Save an SVG capture to `docs/screenshots/bios-soundplayer-tui.svg` |
+| Q | Quit from the playlist |
+
+You can also click a row to highlight it and click the highlighted row
+to play. The transport buttons and drive controls accept mouse clicks.
+
+### Library and setup
+
+The launcher finds `RTTTL.zip` beside the script, in the working directory,
+or in the installed share directory. To use another library, supply a ZIP
+archive or a directory of extracted tunes.
 
 ```sh
-./bios-soundplayer-tui --screenshot docs/screenshots/bios-soundplayer-tui.svg
+./bios-soundplayer-tui /path/to/tunes
 ```
 
-For installed use:
+If Textual is missing from the current Python environment, the launcher uses
+`uv` with `/tmp/bios-soundplayer-uv-cache` as its default cache. To install
+the player system-wide, run the following commands.
 
 ```sh
 make
@@ -105,9 +121,21 @@ sudo make install
 bios-soundplayer-tui
 ```
 
-The player needs access to low-level sound devices for playback. If your user
-cannot open `/dev/snd/hwC0D0`, run the launcher with `sudo`:
+Playback requires access to the selected sound device. If your user cannot
+open `/dev/snd/hwC0D0`, you can run `sudo ./bios-soundplayer-tui` from the
+repository.
+
+### Screenshots and tests
+
+Capture the current library without starting playback.
 
 ```sh
-sudo ./bios-soundplayer-tui
+./bios-soundplayer-tui --screenshot preview.svg
+```
+
+Run the headless UI tests with Textual installed. The tests create temporary
+RTTTL files and simulate playback without using a speaker.
+
+```sh
+python3 -m unittest discover -s tests -v
 ```
