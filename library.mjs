@@ -1,6 +1,6 @@
 // The page imports this module and also starts it as a dedicated module worker.
 import { unzipSync } from './vendor/fflate.mjs';
-import { parseTune } from './player.mjs';
+import { parseTune } from './player.mjs?v=2';
 
 const MiB = 1024 * 1024;
 const maxInput = 32 * MiB;

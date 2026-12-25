@@ -1,5 +1,5 @@
-import { Beeper, parseTune } from './player.mjs';
-import { loadLibrary } from './library.mjs';
+import { Beeper, parseTune } from './player.mjs?v=2';
+import { loadLibrary } from './library.mjs?v=2';
 import { createScreens } from './screen.mjs';
 
 const $ = id => document.getElementById(id);
